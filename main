@@ -1,0 +1,79 @@
+import numpy as np
+import math
+import pandas as pd
+
+# -------------------------------
+# Delta modulation encoder/decoder
+# -------------------------------
+def delta_modulate_decode(x, Delta):
+    """
+    Simple 1-bit Delta Modulation encoder/decoder.
+    x: input signal samples
+    Delta: step size
+    return: reconstructed signal
+    """
+    N = len(x)
+    recon = np.zeros(N)
+    pred = 0.0
+    for n in range(N):
+        bit = 1.0 if x[n] >= pred else -1.0
+        pred += bit * Delta
+        recon[n] = pred
+    return recon
+
+# -------------------------------
+# Simulation parameters
+# -------------------------------
+f_m = 1000.0   # input sinusoid frequency (Hz)
+A = 1.0        # amplitude
+duration = 0.1 # simulation time (s)
+
+results = []
+
+# -------------------------------
+# Run simulation for m = 2..6
+# -------------------------------
+for m in range(2, 7):
+    fs = 6000.0 * m              # DM sampling frequency
+    t = np.arange(0, duration, 1.0/fs)
+    x = A * np.sin(2.0 * math.pi * f_m * t)
+    
+    # step size: minimum to avoid overload
+    Delta = 2.0 * math.pi * f_m * A / fs
+    
+    # DM encode/decode
+    recon = delta_modulate_decode(x, Delta)
+    
+    # powers
+    sig_power = np.mean(x**2)
+    err_power = np.mean((x - recon)**2)
+    
+    # SNR from simulation
+    snr_lin = sig_power / err_power if err_power > 0 else np.inf
+    snr_db = 10.0 * math.log10(snr_lin) if err_power > 0 else np.inf
+    
+    # theoretical upper bound
+    snr_theo_lin = 9.0 * m / (4.0 * math.pi**2)
+    snr_theo_db = 10.0 * math.log10(snr_theo_lin)
+    
+    results.append({
+        "m": m,
+        "fs_Hz": fs,
+        "Delta": Delta,
+        "sig_power": sig_power,
+        "err_power": err_power,
+        "SNR_sim_lin": snr_lin,
+        "SNR_sim_dB": snr_db,
+        "SNR_theo_lin": snr_theo_lin,
+        "SNR_theo_dB": snr_theo_db
+    })
+
+# -------------------------------
+# Present results
+# -------------------------------
+df = pd.DataFrame(results)
+print(df.to_string(index=False))
+
+# Save to CSV for later analysis
+df.to_csv("dm_sim_results.csv", index=False)
+print("\nResults saved to dm_sim_results.csv")
